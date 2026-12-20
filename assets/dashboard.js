@@ -42,6 +42,7 @@ const done = () => rowsAll().filter(r => r.status === "submitted" && r.result);
 const live = () => rowsAll().filter(r => r.status === "in_progress");
 const qList = t => { const b = window.BANKS[t]; return [...b.singles.map(q => ({ ...q, caseId:null })), ...b.cases.flatMap(c => c.qs.map(q => ({ ...q, caseId:c.id })))]; };
 const caseOf = (t, id) => window.BANKS[t].cases.find(c => c.id === id);
+const diffsOf = () => ["J","M","S"].filter(k => Object.values(T().q).some(q => q.diff === k));
 const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
 const pct = x => `${Math.round(x)}%`;
 function liveScore(r){
@@ -135,7 +136,7 @@ function renderOverview(){
     <section class="grid3">
       <div class="card"><h3>توزيع المستويات</h3><div class="hbars">${LEVEL_ORDER.map(k => hbar(LEVEL_NAME[k], d.length ? lvCount[k] / d.length * 100 : 0, { text: `${lvCount[k]}`, title: `${LEVEL_NAME[k]}: ${lvCount[k]} مرشح` })).join("")}</div></div>
       <div class="card"><h3>متوسط كل محور</h3><div class="hbars">${Object.entries(cats).map(([k, name]) => hbar(name, avg(d.map(r => r.result.cat[k] || 0)))).join("")}</div></div>
-      <div class="card"><h3>متوسط حسب صعوبة السؤال</h3><div class="hbars">${["J","M","S"].map(k => hbar(DIFF_NAME[k], avg(d.map(r => r.result.diff[k] || 0)))).join("")}</div><span class="small muted">الأسئلة متلخبطة للمرشح، والتصنيف ده بيظهر هنا بس.</span></div>
+      <div class="card"><h3>متوسط حسب صعوبة السؤال</h3><div class="hbars">${diffsOf().map(k => hbar(DIFF_NAME[k], avg(d.map(r => r.result.diff[k] || 0)))).join("")}</div><span class="small muted">الأسئلة متلخبطة للمرشح، والتصنيف ده بيظهر هنا بس.</span></div>
     </section>
     <section class="grid2b">
       <div class="card"><h3>توزيع النتايج</h3><div class="hist" role="img" aria-label="توزيع النتايج">${bins.map((b, i) => `<div class="col" title="${i * 10}–${i * 10 + 10}%: ${b} مرشح"><em>${b || ""}</em><i style="height:${b / maxBin * 100}%"></i><span>${i * 10}</span></div>`).join("")}</div><span class="small muted">النسبة المئوية للإجابات الصح، كل عمود = 10%.</span></div>
@@ -201,7 +202,7 @@ function renderDetail(){
     ${flags.length ? `<div class="note warn">${flags.map(esc).join(" · ")}</div>` : ""}
     ${res ? `<div class="grid2b">
       <div><h3 style="margin-bottom:10px">حسب المحور</h3><div class="hbars">${Object.entries(t.cats).map(([k, n]) => hbar(n, res.cat[k] || 0)).join("")}</div></div>
-      <div><h3 style="margin-bottom:10px">حسب صعوبة السؤال</h3><div class="hbars">${["J","M","S"].map(k => { const lvKey = { J:"junior", M:"mid", S:"senior" }[k]; return hbar(DIFF_NAME[k], res.diff[k] || 0, { mark: rules[lvKey] ? rules[lvKey][k] : null }); }).join("")}</div><span class="small muted">الخط على كل شريط = الحد المطلوب للمستوى ده.</span></div>
+      <div><h3 style="margin-bottom:10px">حسب صعوبة السؤال</h3><div class="hbars">${diffsOf().map(k => { const lvKey = { J:"junior", M:"mid", S:"senior" }[k]; return hbar(DIFF_NAME[k], res.diff[k] || 0, { mark: rules[lvKey] ? rules[lvKey][k] : null }); }).join("")}</div><span class="small muted">الخط على كل شريط = الحد المطلوب للمستوى ده.</span></div>
     </div>` : ""}
     <div class="row"><button id="copySum">انسخ الملخص</button><button id="delBtn">حذف المرشح</button><span id="detMsg" class="small muted"></span></div>
   </section>
