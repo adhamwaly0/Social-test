@@ -22,7 +22,7 @@ async function load(manual){
     fresh.slice(0, 3).forEach(({ t, r }) => toast(`وصل تسليم جديد في ${j.tests[t].name}: <b>${esc(r.name)}</b> · ${esc(LEVEL_NAME[r.result?.level] || "")} · <bdi dir="ltr">${r.result ? r.result.score.toFixed(0) : 0}%</bdi>`));
   }catch(e){
     D.loading = false;
-    if (e.message === "unauthorized" || e.message === "locked"){ store.del(TOKEN_KEY); D.token = null; D.data = null; stopPolling(); renderLogin(e.message === "locked" ? "محاولات كتير غلط. استنى 10 دقايق وجرّب تاني." : "الباسورد غلط."); return; }
+    if (e.message === "unauthorized" || e.message === "locked"){ store.del(TOKEN_KEY); D.token = null; D.data = null; stopPolling(); renderLogin(e.message === "locked" ? "محاولات كتير غلط. استنى 10 دقايق وجرّب تاني." : "اسم المستخدم أو الباسورد غلط."); return; }
     D.err = e.message === "no_api" ? "الداشبورد مش متوصّلة بالـ Google Sheet: حط رابط الـ Web app في API_URL." : "مقدرتش أحدّث البيانات. هحاول تاني تلقائيًا.";
     if (D.data) paintLive(); else render();
   }
@@ -69,15 +69,15 @@ function renderLogin(msg){
       <img class="brandlogo" src="assets/logo.png" alt="Massar Group" width="180" height="47">
       <h2>داشبورد الاختبارات</h2>
       ${!API_URL ? `<div class="note warn">الداشبورد لسه مش متوصّلة بالـ Google Sheet. حط رابط الـ Web app في سطر <bdi dir="ltr">API_URL</bdi> (في أول الملف، أو في config.js لو رافعها على GitHub).</div>` : ""}
-      <label class="field" for="pw">الباسورد<input id="pw" type="password" autocomplete="current-password" required></label>
+      <label class="field" for="user">اسم المستخدم<input id="user" type="text" autocomplete="username" required dir="ltr" style="text-align:right"></label><label class="field" for="pw">الباسورد<input id="pw" type="password" autocomplete="current-password" required></label>
       <div class="row"><button class="primary" type="submit" id="loginBtn">دخول</button><span class="small" id="loginMsg" style="color:var(--bad)">${esc(msg || "")}</span></div>
     </form></div>`;
-  $("#pw").focus();
+  $("#user").focus();
   $("#loginForm").addEventListener("submit", async e => {
     e.preventDefault();
-    const pw = $("#pw").value; $("#loginBtn").disabled = true; $("#loginMsg").textContent = "";
+    const pw = $("#user").value.trim() + ":" + $("#pw").value; $("#loginBtn").disabled = true; $("#loginMsg").textContent = "";
     try{ await api({ action:"login", token:pw }); D.token = pw; store.set(TOKEN_KEY, pw); D.known = null; await load(true); startPolling(); }
-    catch(err){ $("#loginBtn").disabled = false; $("#loginMsg").textContent = err.message === "unauthorized" ? "الباسورد غلط." : err.message === "locked" ? "محاولات كتير غلط. استنى 10 دقايق." : err.message === "no_api" ? "رابط الـ API_URL فاضي." : "مقدرتش أوصل للسيرفر."; }
+    catch(err){ $("#loginBtn").disabled = false; $("#loginMsg").textContent = err.message === "unauthorized" ? "اسم المستخدم أو الباسورد غلط." : err.message === "locked" ? "محاولات كتير غلط. استنى 10 دقايق." : err.message === "no_api" ? "رابط الـ API_URL فاضي." : "مقدرتش أوصل للسيرفر."; }
   });
 }
 

@@ -11,7 +11,7 @@
 
 ## التركيب (مرة واحدة، حوالي 10 دقايق)
 1. اعمل Google Sheet جديد ← **Extensions ← Apps Script**.
-2. الصق ملف `Code.gs` كله مكان اللي موجود، وغيّر `PASSWORD` في أوله، واحفظ.
+2. الصق ملف `Code.gs` كله مكان اللي موجود، وغيّر `ADMIN_USER` و `PASSWORD` في أوله، واحفظ.
 3. **Deploy ← New deployment ← Web app**: `Execute as: Me` و `Who has access: Anyone`. وافق على الصلاحيات وانسخ الـ **Web app URL**.
 4. افتح `config.js` في الريبو وحط اللينك بين علامتي التنصيص في `API_URL`.
 5. ارفع الريبو على GitHub ← **Settings ← Pages ← Deploy from branch (main / root)**.
