@@ -53,17 +53,6 @@ function renderStart(){
     </header>
     ${DEMO ? `<div class="note warn"><b>وضع تجربة:</b> الملف ده لسه مش متوصّل بالـ Google Sheet، فتقدر تجرّب الاختبار بس الإجابات مش هتتبعت. للتوصيل: حط رابط الـ Web app في سطر <bdi dir="ltr">API_URL</bdi> (في أول الملف، أو في config.js لو رافعه على GitHub).</div>` : ""}
     ${resume ? `<div class="note warn row" style="justify-content:space-between"><span>فيه اختبار مبدوء على الجهاز ده باسم <b>${esc(d.name)}</b>.</span><span class="row"><button id="resumeBtn" class="primary">كمّل الاختبار</button><button id="notMeBtn">مش أنا</button></span></div>` : ""}
-    <section class="card">
-      <h2>قبل ما تبدأ</h2>
-      <ul class="muted" style="margin:0;padding-inline-start:20px">
-        <li>${TOTAL_Q} سؤال اختيار من متعدد في ${BANK.mins} دقيقة، منهم ${BANK.cases.length === 2 ? "حالتين" : BANK.cases.length + " حالات"} عملي (Case) عليهم أسئلة.</li>
-        <li>الأسئلة متنوعة في المواضيع والصعوبة ومش مترتبة. جاوب على قد ما تقدر، ومفيش خصم على الإجابة الغلط.</li>
-        <li>الوقت بيبدأ أول ما تضغط «ابدأ»، وبيتسلّم تلقائيًا لما يخلص.</li>
-        <li><b>متخرجش من الصفحة:</b> لو قفلت التاب، أو فتحت تاب أو برنامج تاني، أو عملت Refresh، الاختبار بيتسلّم فورًا بالإجابات اللي جاوبتها لحد ساعتها. قفّل الإشعارات وخلي الموبايل في وضع «عدم الإزعاج».</li>
-        <li>${esc(BANK.note)}</li>
-        <li>كل رقم موبايل ليه محاولة واحدة بس. النتيجة بتوصل لفريق Massar مباشرة.</li>
-      </ul>
-    </section>
     ${lock ? lockBox(lock) : ""}
     <form id="startForm" class="card" novalidate>
       <h2>بياناتك</h2>
@@ -72,7 +61,6 @@ function renderStart(){
         <label class="field" for="fPhone">رقم الموبايل<input id="fPhone" type="tel" required inputmode="tel" autocomplete="tel" placeholder="مثلًا 05xxxxxxxx أو 01xxxxxxxxx" dir="ltr" style="text-align:right" maxlength="20"></label>
       </div>
       ${lock || S.needAdmin ? `<label class="field" for="fAdmin">باسورد المسؤول<input id="fAdmin" type="password" autocomplete="off" dir="ltr" style="text-align:right;max-width:220px" maxlength="20"><span class="small muted">بيكتبه المسؤول عن الاختبار بس.</span></label>` : ""}
-      <label class="small" for="fAgree" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input id="fAgree" type="checkbox" style="margin-top:4px;flex:none;width:18px;height:18px;accent-color:var(--accent,#e0004d)"><span>فاهم إن الخروج من الصفحة بيسلّم الاختبار على طول، ومش هقدر أكمّله.</span></label>
       <p id="formErr" class="err" role="alert">${esc(S.err)}</p>
       <div class="row"><button class="primary" type="submit" id="startBtn" ${S.busy ? "disabled" : ""}>${S.busy ? "بيجهّز الاختبار…" : "ابدأ الاختبار"}</button></div>
     </form>
@@ -100,7 +88,6 @@ async function onStart(e){
   const fail = m => { S.err = m; $("#formErr").textContent = m; };
   if (name.length < 3 || !/\s/.test(name)) return fail("اكتب اسمك بالكامل (الاسم الأول والأخير).");
   if (digits.length < 9 || digits.length > 15) return fail(ERRORS.bad_phone);
-  if (!$("#fAgree").checked) return fail("علّم على «فاهم» الأول.");
   const adminEl = $("#fAdmin"), override = adminEl ? adminEl.value.trim() : "";
   S.busy = true; S.err = ""; const keep = { name, phone };
   $("#startBtn").disabled = true; $("#startBtn").textContent = "بيجهّز الاختبار…"; $("#formErr").textContent = "";
@@ -114,7 +101,7 @@ async function onStart(e){
     if (err.message === "device_locked" && err.data && err.data.until){ S.lock = Date.now() + (err.data.until - err.data.now); store.set(LOCK_KEY, S.lock); }
     if (err.message === "already_done" || err.message === "bad_override") S.needAdmin = true;
     render();
-    $("#fName").value = keep.name; $("#fPhone").value = keep.phone; $("#fAgree").checked = true;
+    $("#fName").value = keep.name; $("#fPhone").value = keep.phone;
     fail(ERRORS[err.message] || ERRORS.network);
   }
 }
