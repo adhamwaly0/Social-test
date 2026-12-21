@@ -209,6 +209,7 @@ function renderDetail(){
     </div>` : ""}
     <div class="row"><button id="copySum">انسخ الملخص</button><button id="delBtn">حذف المرشح</button><span id="detMsg" class="small muted"></span></div>
   </section>
+  ${writtenOf(r)}
   <div class="row filters ansfilter" role="group" aria-label="فلتر الإجابات">
     ${[["all","كل الأسئلة"],["wrong","الغلط بس"],["skip","اللي ماجاوبش عليها"]].map(([k, n]) => `<button data-af="${k}" class="${D.ansFilter === k ? "on" : ""}">${n}</button>`).join("")}
   </div>
@@ -278,3 +279,15 @@ function exportCsv(){
 
 /* ---------------- boot ---------------- */
 if (D.token){ render(); load(true).then(() => { if (D.token) startPolling(); }); } else renderLogin();
+
+/* التيست العملي: البوستات اللي المرشح كتبها بإيده (مش بتتصحح تلقائي) */
+function writtenOf(r){
+  const W = (window.BANKS[D.test] || {}).writing; if (!W) return "";
+  const t = r.texts || {}, br = W.briefs.find(b => b.id === t.BR);
+  const any = W.tasks.some(x => String(t[x.id] || "").trim());
+  return `<section class="card case-card"><span class="case-label">PRACTICAL TASK · تقييم يدوي</span><h3>${esc(W.title)}</h3>
+    ${br ? `<p class="small muted" style="margin:0"><b>الـ Brief اللي طلعله:</b> ${rich(br.text)}</p>` : ""}
+    ${any ? W.tasks.map(x => { const v = String(t[x.id] || "").trim(); const words = v ? v.split(/\s+/).length : 0; return `<div style="display:flex;flex-direction:column;gap:6px"><b class="small">${rich(x.q.split(":")[0])} <span class="muted">· ${words} كلمة</span></b><div class="note" style="white-space:pre-wrap;margin:0">${v ? esc(v) : "<span class='muted'>ماكتبش حاجة</span>"}</div></div>`; }).join("") : `<p class="muted" style="margin:0">${r.status === "in_progress" ? "لسه ماكتبش." : "ماكتبش أي بوست."}</p>`}
+    <p class="small muted" style="margin:0">قيّم كل بوست من 5: الـ Hook، وضوح الفايدة، تفصيلة مقنعة، الـ CTA، ومناسبة النبرة والمنصة للجمهور. الجزء ده مش داخل في النسبة اللي فوق.</p>
+  </section>`;
+}

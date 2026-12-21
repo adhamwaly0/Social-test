@@ -6,7 +6,11 @@ const DRAFT_KEY = `massar-${BANK.id}-draft-v2`;
 const inSet = q => !S.draft || !S.draft.qset || S.draft.qset.indexOf(q.id) >= 0;
 const mySingles = () => BANK.singles.filter(inSet);
 const myCases = () => BANK.cases.map(c => ({ ...c, qs: c.qs.filter(inSet) })).filter(c => c.qs.length);
-const totalQ = () => mySingles().length + myCases().reduce((n, c) => n + c.qs.length, 0);
+const W = BANK.writing || null;
+const totalQ = () => mySingles().length + myCases().reduce((n, c) => n + c.qs.length, 0) + (W ? W.tasks.length : 0);
+/* التيست العملي: كل مرشح بياخد brief واحد من الموجودين حسب محاولته */
+function myBrief(){ if (!W) return null; const i = Math.floor(seeded("brief:" + S.draft.attemptId)() * W.briefs.length); return W.briefs[i]; }
+const textDone = v => String(v || "").trim().length >= 20;
 const DEMO = !API_URL;
 const LOCK_KEY = `massar-${BANK.id}-lock`;
 const LOCK_MIN = 60;
@@ -47,7 +51,7 @@ function demoPick(){
   return ids.concat(shuffled(BANK.singles.map(q => q.id), Math.random).slice(0, 25 - ids.length));
 }
 function optOrder(q){ return shuffled([0,1,2,3], seeded(q.id + ":" + S.draft.attemptId)); }
-function answeredCount(){ return Object.keys(S.draft.answers || {}).length; }
+function answeredCount(){ const t = S.draft.texts || {}; return Object.keys(S.draft.answers || {}).length + (W ? W.tasks.filter(x => textDone(t[x.id])).length : 0); }
 
 /* ---------------- start ---------------- */
 function renderStart(){
@@ -103,6 +107,7 @@ async function onStart(e){
   try{
     const r = DEMO ? { attemptId: "demo" + Date.now().toString(36), startedAt: Date.now(), now: Date.now(), mins: BANK.mins } : await api({ action:"start", test: BANK.id, name, phone, deviceId: deviceId(), override: override || undefined });
     S.draft = { v:2, attemptId:r.attemptId, name, phone, startedAt:r.startedAt, offset:r.now - Date.now(), mins:r.mins || BANK.mins, answers: r.answers || {}, tabSwitches:0, qset: r.qset || (DEMO ? demoPick() : null) };
+    if (W) S.draft.texts = { BR: myBrief().id };
     store.set(DRAFT_KEY, S.draft); store.del(LOCK_KEY); S.lock = 0; S.needAdmin = false;
     S.busy = false; S.view = "test"; render();
   }catch(err){
@@ -130,13 +135,14 @@ function renderTest(){
     if (b.type === "q") return renderQ(b.q, ++n, false);
     return `<section class="card case-card"><span class="case-label">CASE STUDY</span><h2 class="case-title">${rich(b.c.title.replace(/^Case\s*—\s*/, ""))}</h2><div class="muted intro">${b.c.intro}</div><p class="hint" style="margin:0">الأسئلة اللي تحت على الحالة دي.</p></section>` + b.c.qs.map(q => renderQ(q, ++n, true)).join("");
   }).join("");
+  const wb = W ? (() => { const br = myBrief(), t = S.draft.texts || {}; return `<section class="card case-card"><span class="case-label">PRACTICAL TASK</span><h2 class="case-title">${esc(W.title.replace(/^.*—\s*/, ""))}</h2><p class="muted intro" style="margin:0">${esc(W.intro)}</p><div class="note" style="margin:0"><b>الـ Brief:</b> ${rich(br.text)}</div></section>` + W.tasks.map(x => `<article class="card q case-q ${textDone(t[x.id]) ? "done" : ""}" id="q-${x.id}"><div class="qhead"><span class="qnum">${++n}</span><div style="flex:1;display:flex;flex-direction:column;gap:8px"><p class="qt" style="margin:0">${rich(x.q)}</p></div></div><textarea id="tx-${x.id}" data-w="${x.id}" rows="8" maxlength="${x.max}" placeholder="اكتب هنا…" style="resize:vertical;line-height:1.7">${esc(t[x.id] || "")}</textarea><span class="small muted" id="cnt-${x.id}"></span></article>`).join(""); })() : "";
   $("#app").innerHTML = `
   <div class="topbar"><div class="in">
     <div style="display:flex;flex-direction:column"><b>${esc(d.name)}</b><span class="small muted">Massar Group · ${esc(BANK.name)} Test</span></div>
     <div class="row" style="flex:1;max-width:340px"><div class="bar"><i id="progBar" style="width:0%"></i></div><span id="progTxt" class="small muted"></span></div>
     <span id="timer" class="timer" aria-live="off">--:--</span>
   </div></div>
-  <div class="wrap">${body}</div>
+  <div class="wrap">${body}${wb}</div>
   <div class="footer"><div class="in"><span id="footTxt" class="small muted"></span><button id="submitBtn" class="primary">تسليم الاختبار</button></div></div>
   <div id="modal"></div>`;
   allQs().forEach(q => document.querySelectorAll(`input[name="${q.id}"]`).forEach(r => r.addEventListener("change", () => {
@@ -145,6 +151,11 @@ function renderTest(){
     document.getElementById("q-" + q.id).classList.add("done");
     saveSoon(); updateProgress();
   })));
+  document.querySelectorAll("textarea[data-w]").forEach(el => {
+    const id = el.dataset.w, cnt = () => { const w = el.value.trim().split(/\s+/).filter(Boolean).length; $("#cnt-" + id).textContent = `${w} كلمة`; };
+    cnt();
+    el.addEventListener("input", () => { S.draft.texts = S.draft.texts || {}; S.draft.texts[id] = el.value; S.draft.texts.BR = myBrief().id; document.getElementById("q-" + id).classList.toggle("done", textDone(el.value)); cnt(); saveSoon(); updateProgress(); });
+  });
   updateProgress();
   $("#submitBtn").onclick = askSubmit;
   clearInterval(timerId); timerId = setInterval(tick, 1000); tick();
@@ -156,7 +167,7 @@ function saveSoon(){ dirty = true; clearTimeout(saveTimer); saveTimer = setTimeo
 async function sync(keepalive, beat){
   if (DEMO || (!dirty && !beat) || !S.draft || S.draft.submittedAt) return;
   dirty = false;
-  try{ await api({ action:"progress", test:BANK.id, attemptId:S.draft.attemptId, answers:S.draft.answers, tabSwitches:S.draft.tabSwitches || 0 }, { keepalive }); }
+  try{ await api({ action:"progress", test:BANK.id, attemptId:S.draft.attemptId, answers:S.draft.answers, texts:S.draft.texts || null, tabSwitches:S.draft.tabSwitches || 0 }, { keepalive }); }
   catch(e){ dirty = true; return; }
 }
 function updateProgress(){
@@ -198,7 +209,7 @@ async function sendSubmission(keepalive){
   S.send = "sending"; render();
   for (let attempt = 0; attempt < 4; attempt++){
     try{
-      await api({ action:"submit", test:BANK.id, attemptId:d.attemptId, answers:d.answers, tabSwitches:d.tabSwitches || 0, auto:d.auto }, { keepalive: !!keepalive && attempt === 0 });
+      await api({ action:"submit", test:BANK.id, attemptId:d.attemptId, answers:d.answers, texts:d.texts || null, tabSwitches:d.tabSwitches || 0, auto:d.auto }, { keepalive: !!keepalive && attempt === 0 });
       d.sent = true; store.set(DRAFT_KEY, d); S.send = "ok"; render(); return;
     }catch(e){
       if (e.message === "not_found" || e.message === "no_api") break;
