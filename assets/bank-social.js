@@ -43,7 +43,7 @@ window.BANKS.social = {
   },
   {
    "id": "SM04",
-   "q": "حسب Adam Mosseri رئيس Instagram، أنهي 3 signals الأهم في ترتيب المحتوى؟",
+   "q": "حسب Instagram، أنهي 3 signals الأهم في ترتيب المحتوى؟",
    "o": [
     "Watch time، والـ likes per reach، والـ sends per reach",
     "الـ profile visits، والـ follows، والـ link clicks",
