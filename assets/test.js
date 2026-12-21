@@ -4,7 +4,30 @@ const BANK = window.BANKS[window.TEST_ID];
 const DRAFT_KEY = `massar-${BANK.id}-draft-v2`;
 const TOTAL_Q = BANK.singles.length + BANK.cases.reduce((n, c) => n + c.qs.length, 0);
 const DEMO = !API_URL;
+const LOCK_KEY = `massar-${BANK.id}-lock`;
+const LOCK_MIN = 60;
 let S = { view:"start", draft: store.get(DRAFT_KEY), busy:false, err:"", send:null };
+/* معرّف ثابت للجهاز (المتصفح)، السيرفر بيقفل بيه الجهاز ساعة بعد التسليم */
+function deviceId(){
+  let id = store.get("massar-device");
+  if (!id){ id = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); store.set("massar-device", id); }
+  return id;
+}
+function lockUntil(){ if (DEMO) return 0; const l = store.get(LOCK_KEY); return l && l > Date.now() ? l : 0; }
+let lockTimer = null;
+function lockBox(until){
+  return `<section class="card lockbox" id="lockBox">
+    <span class="sec-tag">الجهاز مقفول مؤقتًا</span>
+    <p style="margin:0">فيه اختبار اتسلّم من الجهاز ده. تقدر تبدأ اختبار جديد عليه بعد <b><bdi dir="ltr" id="lockLeft" data-until="${until}">--:--</bdi></b>.</p>
+    <p class="small muted" style="margin:0">لو المسؤول عن الاختبار موجود، يكتب باسورد المسؤول تحت في خانة «باسورد المسؤول» عشان يفتح الجهاز دلوقتي.</p>
+  </section>`;
+}
+function tickLock(){
+  const el = $("#lockLeft"); if (!el){ clearInterval(lockTimer); return; }
+  const left = (Number(el.dataset.until) - Date.now()) / 1000;
+  if (left <= 0){ clearInterval(lockTimer); store.del(LOCK_KEY); S.err = ""; S.lock = 0; if (S.view === "start") render(); return; }
+  el.textContent = fmtTime(left);
+}
 
 /* order: single questions and the two cases mixed per candidate; options shuffled per candidate */
 function blocksFor(seed){
@@ -20,7 +43,8 @@ function answeredCount(){ return Object.keys(S.draft.answers || {}).length; }
 /* ---------------- start ---------------- */
 function renderStart(){
   const d = S.draft;
-  const resume = d && !d.submittedAt;
+  const resume = false;
+  const lock = Math.max(lockUntil(), S.lock || 0);
   $("#app").innerHTML = `
   <div class="wrap">
     <header style="display:flex;flex-direction:column;gap:10px">
@@ -34,30 +58,34 @@ function renderStart(){
       <ul class="muted" style="margin:0;padding-inline-start:20px">
         <li>${TOTAL_Q} سؤال اختيار من متعدد في ${BANK.mins} دقيقة، منهم ${BANK.cases.length === 2 ? "حالتين" : BANK.cases.length + " حالات"} عملي (Case) عليهم أسئلة.</li>
         <li>الأسئلة متنوعة في المواضيع والصعوبة ومش مترتبة. جاوب على قد ما تقدر، ومفيش خصم على الإجابة الغلط.</li>
-        <li>الوقت بيبدأ أول ما تضغط «ابدأ»، وبيتسلّم تلقائيًا لما يخلص. لو الصفحة اتقفلت ارجع للينك وكمّل بنفس الرقم.</li>
-        <li>${esc(BANK.note)} الخروج من الصفحة بيتسجل.</li>
+        <li>الوقت بيبدأ أول ما تضغط «ابدأ»، وبيتسلّم تلقائيًا لما يخلص.</li>
+        <li><b>متخرجش من الصفحة:</b> لو قفلت التاب، أو فتحت تاب أو برنامج تاني، أو عملت Refresh، الاختبار بيتسلّم فورًا بالإجابات اللي جاوبتها لحد ساعتها. قفّل الإشعارات وخلي الموبايل في وضع «عدم الإزعاج».</li>
+        <li>${esc(BANK.note)}</li>
         <li>كل رقم موبايل ليه محاولة واحدة بس. النتيجة بتوصل لفريق Massar مباشرة.</li>
       </ul>
     </section>
+    ${lock ? lockBox(lock) : ""}
     <form id="startForm" class="card" novalidate>
       <h2>بياناتك</h2>
       <div class="grid2">
         <label class="field" for="fName">الاسم بالكامل<input id="fName" type="text" required autocomplete="name" maxlength="80"></label>
         <label class="field" for="fPhone">رقم الموبايل<input id="fPhone" type="tel" required inputmode="tel" autocomplete="tel" placeholder="مثلًا 05xxxxxxxx أو 01xxxxxxxxx" dir="ltr" style="text-align:right" maxlength="20"></label>
       </div>
+      ${lock || S.needAdmin ? `<label class="field" for="fAdmin">باسورد المسؤول<input id="fAdmin" type="password" autocomplete="off" dir="ltr" style="text-align:right;max-width:220px" maxlength="20"><span class="small muted">بيكتبه المسؤول عن الاختبار بس.</span></label>` : ""}
+      <label class="small" for="fAgree" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input id="fAgree" type="checkbox" style="margin-top:4px;flex:none;width:18px;height:18px;accent-color:var(--accent,#e0004d)"><span>فاهم إن الخروج من الصفحة بيسلّم الاختبار على طول، ومش هقدر أكمّله.</span></label>
       <p id="formErr" class="err" role="alert">${esc(S.err)}</p>
       <div class="row"><button class="primary" type="submit" id="startBtn" ${S.busy ? "disabled" : ""}>${S.busy ? "بيجهّز الاختبار…" : "ابدأ الاختبار"}</button></div>
     </form>
   </div>`;
   $("#startForm").addEventListener("submit", onStart);
-  if (resume){
-    $("#resumeBtn").onclick = () => { S.view = "test"; render(); };
-    $("#notMeBtn").onclick = () => { store.del(DRAFT_KEY); S.draft = null; render(); };
-  }
+  clearInterval(lockTimer); if (lock){ lockTimer = setInterval(tickLock, 1000); tickLock(); }
   markEnter("start");
 }
 const ERRORS = {
-  already_done: "الرقم ده عمل الاختبار ده قبل كده. لو فيه مشكلة كلّم المسؤول عن الاختبار.",
+  already_done: "الرقم ده عمل الاختبار ده قبل كده. لإعادة الاختبار لازم المسؤول يكتب باسورد المسؤول.",
+  device_locked: "فيه اختبار اتسلّم من الجهاز ده من أقل من ساعة. استنى لحد ما العداد يخلص، أو خلي المسؤول يكتب باسورده.",
+  bad_override: "باسورد المسؤول غلط.",
+  override_locked: "محاولات غلط كتير لباسورد المسؤول. جرّب بعد نص ساعة.",
   bad_phone: "اكتب رقم موبايل صحيح.",
   bad_name: "اكتب اسمك بالكامل.",
   no_api: "الاختبار لسه مش متوصّل بالسيرفر. بلّغ المسؤول عن الاختبار.",
@@ -72,16 +100,21 @@ async function onStart(e){
   const fail = m => { S.err = m; $("#formErr").textContent = m; };
   if (name.length < 3 || !/\s/.test(name)) return fail("اكتب اسمك بالكامل (الاسم الأول والأخير).");
   if (digits.length < 9 || digits.length > 15) return fail(ERRORS.bad_phone);
+  if (!$("#fAgree").checked) return fail("علّم على «فاهم» الأول.");
+  const adminEl = $("#fAdmin"), override = adminEl ? adminEl.value.trim() : "";
   S.busy = true; S.err = ""; const keep = { name, phone };
   $("#startBtn").disabled = true; $("#startBtn").textContent = "بيجهّز الاختبار…"; $("#formErr").textContent = "";
   try{
-    const r = DEMO ? { attemptId: "demo" + Date.now().toString(36), startedAt: Date.now(), now: Date.now(), mins: BANK.mins } : await api({ action:"start", test: BANK.id, name, phone });
+    const r = DEMO ? { attemptId: "demo" + Date.now().toString(36), startedAt: Date.now(), now: Date.now(), mins: BANK.mins } : await api({ action:"start", test: BANK.id, name, phone, deviceId: deviceId(), override: override || undefined });
     S.draft = { v:2, attemptId:r.attemptId, name, phone, startedAt:r.startedAt, offset:r.now - Date.now(), mins:r.mins || BANK.mins, answers: r.answers || {}, tabSwitches:0 };
-    store.set(DRAFT_KEY, S.draft);
+    store.set(DRAFT_KEY, S.draft); store.del(LOCK_KEY); S.lock = 0; S.needAdmin = false;
     S.busy = false; S.view = "test"; render();
   }catch(err){
-    S.busy = false; render();
-    $("#fName").value = keep.name; $("#fPhone").value = keep.phone;
+    S.busy = false;
+    if (err.message === "device_locked" && err.data && err.data.until){ S.lock = Date.now() + (err.data.until - err.data.now); store.set(LOCK_KEY, S.lock); }
+    if (err.message === "already_done" || err.message === "bad_override") S.needAdmin = true;
+    render();
+    $("#fName").value = keep.name; $("#fPhone").value = keep.phone; $("#fAgree").checked = true;
     fail(ERRORS[err.message] || ERRORS.network);
   }
 }
@@ -119,15 +152,16 @@ function renderTest(){
   updateProgress();
   $("#submitBtn").onclick = askSubmit;
   clearInterval(timerId); timerId = setInterval(tick, 1000); tick();
-  clearInterval(syncTimer); syncTimer = setInterval(() => sync(false), 20000);
+  clearInterval(syncTimer); syncTimer = setInterval(() => sync(false, true), 15000);
   markEnter("test");
 }
 function saveSoon(){ dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => store.set(DRAFT_KEY, S.draft), 250); }
-async function sync(keepalive){
-  if (DEMO || !dirty || !S.draft || S.draft.submittedAt) return;
+/* بيبعت الإجابات لو اتغيرت، وبيبعت «نبض» كل 15 ثانية عشان السيرفر يعرف إن الصفحة لسه مفتوحة */
+async function sync(keepalive, beat){
+  if (DEMO || (!dirty && !beat) || !S.draft || S.draft.submittedAt) return;
   dirty = false;
   try{ await api({ action:"progress", test:BANK.id, attemptId:S.draft.attemptId, answers:S.draft.answers, tabSwitches:S.draft.tabSwitches || 0 }, { keepalive }); }
-  catch(e){ dirty = true; }
+  catch(e){ dirty = true; return; }
 }
 function updateProgress(){
   const a = answeredCount(), pct = Math.round(a / TOTAL_Q * 100);
@@ -151,21 +185,24 @@ function askSubmit(){
   $("#mYes").onclick = () => finalize(false);
   $("#mYes").focus();
 }
-function finalize(auto){
+/* auto: true = الوقت خلص، "left" = خرج من الصفحة، false = سلّم بنفسه */
+function finalize(auto, keepalive){
+  if (!S.draft || S.draft.submittedAt) return;
   clearInterval(timerId); clearInterval(syncTimer);
   const d = S.draft;
-  d.submittedAt = now(); d.auto = !!auto;
+  d.submittedAt = now(); d.auto = auto === "left" ? "left" : !!auto;
   store.set(DRAFT_KEY, d);
-  S.justSubmitted = true; S.view = "done";
-  sendSubmission();
+  store.set(LOCK_KEY, Date.now() + LOCK_MIN * 60000);
+  S.justSubmitted = auto !== "left"; S.view = "done";
+  sendSubmission(keepalive);
 }
-async function sendSubmission(){
+async function sendSubmission(keepalive){
   const d = S.draft;
   if (DEMO){ d.sent = true; store.set(DRAFT_KEY, d); S.send = "ok"; render(); return; }
   S.send = "sending"; render();
   for (let attempt = 0; attempt < 4; attempt++){
     try{
-      await api({ action:"submit", test:BANK.id, attemptId:d.attemptId, answers:d.answers, tabSwitches:d.tabSwitches || 0, auto:!!d.auto });
+      await api({ action:"submit", test:BANK.id, attemptId:d.attemptId, answers:d.answers, tabSwitches:d.tabSwitches || 0, auto:d.auto }, { keepalive: !!keepalive && attempt === 0 });
       d.sent = true; store.set(DRAFT_KEY, d); S.send = "ok"; render(); return;
     }catch(e){
       if (e.message === "not_found" || e.message === "no_api") break;
@@ -183,7 +220,7 @@ function renderDone(){
     <img class="brandlogo" src="assets/logo.png" alt="Massar Group" width="180" height="47">
     <section class="card">
       ${st === "ok" ? `<svg class="okmark" viewBox="0 0 52 52" width="60" height="60" aria-hidden="true"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27 l7 7 l15 -16" fill="none"/></svg>` : ""}
-      <span class="sec-tag">${d.auto ? "الوقت خلص واتسلّم تلقائيًا" : "اتسلّم"}</span>
+      <span class="sec-tag">${d.auto === "left" ? "اتسلّم لأنك خرجت من الصفحة" : d.auto ? "الوقت خلص واتسلّم تلقائيًا" : "اتسلّم"}</span>
       <h1>شكرًا يا ${esc(d.name.split(" ")[0])}</h1>
       ${st === "ok" && DEMO ? `<div class="note warn"><b>وضع تجربة:</b> الاختبار اتسلّم، بس الإجابات ماتبعتتش لأن الملف مش متوصّل بالـ Google Sheet.</div>` : st === "ok" ? `<div class="note">إجاباتك وصلت لفريق Massar، وهيتواصلوا معاك. تقدر تقفل الصفحة.</div>`
         : st === "sending" ? `<div class="note">بنبعت إجاباتك… متقفلش الصفحة.</div>`
@@ -191,16 +228,21 @@ function renderDone(){
            <div class="row"><button class="primary" id="retryBtn">ابعت تاني</button></div>`}
     </section>
   </div>`;
-  if (st === "ok") $("#app .wrap").insertAdjacentHTML("beforeend", `<p class="small muted" style="margin:0">مرشح تاني هيعمل الاختبار على نفس الجهاز؟ <a href="#" id="newCand">ابدأ من الأول</a></p>`);
+  if (st === "ok") $("#app .wrap").insertAdjacentHTML("beforeend", `<p class="small muted" style="margin:0">الجهاز ده مقفول على الاختبار ده لمدة ساعة. لو فيه مرشح تاني والمسؤول موجود: <a href="#" id="newCand">افتح صفحة البداية</a></p>`);
   const nc = $("#newCand"); if (nc) nc.onclick = e => { e.preventDefault(); store.del(DRAFT_KEY); S.draft = null; S.view = "start"; render(); };
   const rb = $("#retryBtn"); if (rb) rb.onclick = sendSubmission;
   if (st === "ok" && markEnter("done") && S.justSubmitted){ S.justSubmitted = false; confetti(); }
 }
 
-document.addEventListener("visibilitychange", () => {
+/* الخروج من الصفحة (تاب تاني، تصغير، قفل التاب، Refresh) = تسليم فوري */
+function leave(){
   if (S.view !== "test" || !S.draft || S.draft.submittedAt) return;
-  if (document.hidden){ S.draft.tabSwitches = (S.draft.tabSwitches || 0) + 1; store.set(DRAFT_KEY, S.draft); dirty = true; sync(true); }
-});
+  S.draft.tabSwitches = (S.draft.tabSwitches || 0) + 1;
+  finalize("left", true);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); });
+window.addEventListener("pagehide", leave);
+window.addEventListener("beforeunload", e => { if (S.view === "test" && S.draft && !S.draft.submittedAt){ e.preventDefault(); e.returnValue = ""; } });
 
 function render(){
   if (!BANK){ document.body.textContent = "Missing question bank"; return; }
@@ -209,5 +251,10 @@ function render(){
   S.view = "start"; renderStart();
 }
 if (S.draft && S.draft.v !== 2){ store.del(DRAFT_KEY); S.draft = null; }
+/* اختبار مبدوء ومتسلّمش = الصفحة اتقفلت أو اتعملها Refresh؛ يتسلّم بالإجابات المحفوظة */
+if (S.draft && !S.draft.submittedAt){
+  if (DEMO){ store.del(DRAFT_KEY); S.draft = null; }
+  else { S.draft.submittedAt = Date.now() + (S.draft.offset || 0); S.draft.auto = "left"; store.set(DRAFT_KEY, S.draft); store.set(LOCK_KEY, Date.now() + LOCK_MIN * 60000); }
+}
 if (S.draft && S.draft.submittedAt){ S.view = "done"; if (!S.draft.sent) sendSubmission(); else render(); }
 else render();

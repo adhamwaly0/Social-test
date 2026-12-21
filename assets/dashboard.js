@@ -53,6 +53,7 @@ function liveScore(r){
 function flagsOf(r){
   const f = [];
   if (r.tabs > 3) f.push(`خرج من الصفحة ${r.tabs} مرات`);
+  if (r.left) f.push("الاختبار اتقفل لأنه خرج من الصفحة");
   if (r.late) f.push("سلّم متأخر");
   if (r.result && r.result.durationSec < T().mins * 60 * 0.25 && r.result.correct > r.result.total * 0.7) f.push("خلّص بسرعة غير طبيعية");
   return f;
@@ -196,7 +197,7 @@ function renderDetail(){
     <div class="tiles">
       <div class="tile hero"><span class="small">${isLive ? "الحالة" : "المستوى"}</span><b class="placement">${isLive ? "شغال" : esc(LEVEL_NAME[res.level])}</b><span class="small">${isLive ? `جاوب ${r.answered} من ${total}` : "اتحدد تلقائيًا"}</span></div>
       <div class="tile"><span class="small muted">${isLive ? "صح لحد دلوقتي" : "النتيجة"}</span><b>${isLive ? `${ls.c}/${ls.n}` : pct(res.score)}</b><span class="small muted">${isLive ? "مبدئي" : `${res.correct} صح من ${res.total}`}</span></div>
-      <div class="tile"><span class="small muted">${isLive ? "الوقت الفاضل" : "الوقت"}</span><b><bdi dir="ltr" ${isLive ? `data-left="${t.mins * 60 - (D.data.now - r.startedAt) / 1000}" data-at="${D.lastFetch}"` : ""}>${isLive ? "" : fmtTime(res.durationSec)}</bdi></b><span class="small muted">من ${t.mins} دقيقة${r.auto && !isLive ? " · اتسلّم تلقائيًا" : ""}</span></div>
+      <div class="tile"><span class="small muted">${isLive ? "الوقت الفاضل" : "الوقت"}</span><b><bdi dir="ltr" ${isLive ? `data-left="${t.mins * 60 - (D.data.now - r.startedAt) / 1000}" data-at="${D.lastFetch}"` : ""}>${isLive ? "" : fmtTime(res.durationSec)}</bdi></b><span class="small muted">من ${t.mins} دقيقة${r.left && !isLive ? " · اتسلّم لأنه خرج من الصفحة" : r.auto && !isLive ? " · اتسلّم تلقائيًا" : ""}</span></div>
       <div class="tile"><span class="small muted">خروج من الصفحة</span><b>${r.tabs}</b><span class="small muted">${r.tabs > 3 ? "كتير، اسأله عنه" : "طبيعي"}</span></div>
     </div>
     ${flags.length ? `<div class="note warn">${flags.map(esc).join(" · ")}</div>` : ""}

@@ -33,7 +33,7 @@ async function api(payload, opts = {}){
     r = await fetch(API_URL, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify(payload), keepalive: !!opts.keepalive });
   }catch(e){ throw new Error("network"); }
   let j; try{ j = await r.json(); }catch(e){ throw new Error("network"); }
-  if (!j.ok) throw new Error(j.error || "error");
+  if (!j.ok){ const e = new Error(j.error || "error"); e.data = j; throw e; }
   return j;
 }
 const LETTERS = ["أ","ب","ج","د"];
