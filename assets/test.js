@@ -73,6 +73,7 @@ function renderStart(){
         <label class="field" for="fName">الاسم بالكامل<input id="fName" type="text" required autocomplete="name" maxlength="80"></label>
         <label class="field" for="fPhone">رقم الموبايل<input id="fPhone" type="tel" required inputmode="tel" autocomplete="tel" placeholder="مثلًا 05xxxxxxxx أو 01xxxxxxxxx" dir="ltr" style="text-align:right" maxlength="20"></label>
       </div>
+      <label class="field" for="fEntry">باسورد الاختبار<input id="fEntry" type="password" autocomplete="off" required dir="ltr" style="text-align:right;max-width:220px" maxlength="20"><span class="small muted">هتاخده من المسؤول عن الاختبار.</span></label>
       ${lock || S.needAdmin ? `<label class="field" for="fAdmin">باسورد المسؤول<input id="fAdmin" type="password" autocomplete="off" dir="ltr" style="text-align:right;max-width:220px" maxlength="20"><span class="small muted">بيكتبه المسؤول عن الاختبار بس.</span></label>` : ""}
       <p id="formErr" class="err" role="alert">${esc(S.err)}</p>
       <div class="row"><button class="primary" type="submit" id="startBtn" ${S.busy ? "disabled" : ""}>${S.busy ? "بيجهّز الاختبار…" : "ابدأ الاختبار"}</button></div>
@@ -86,6 +87,9 @@ const ERRORS = {
   already_done: "الرقم ده عمل الاختبار ده قبل كده. لإعادة الاختبار لازم المسؤول يكتب باسورد المسؤول.",
   device_locked: "فيه اختبار اتسلّم من الجهاز ده من أقل من ساعة. استنى لحد ما العداد يخلص، أو خلي المسؤول يكتب باسورده.",
   bad_override: "باسورد المسؤول غلط.",
+  bad_entry: "باسورد الاختبار غلط. اتأكد منه من المسؤول عن الاختبار.",
+  need_entry: "اكتب باسورد الاختبار.",
+  entry_locked: "محاولات غلط كتير لباسورد الاختبار. جرّب بعد نص ساعة.",
   override_locked: "محاولات غلط كتير لباسورد المسؤول. جرّب بعد نص ساعة.",
   bad_phone: "اكتب رقم موبايل صحيح.",
   bad_name: "اكتب اسمك بالكامل.",
@@ -102,10 +106,12 @@ async function onStart(e){
   if (name.length < 3 || !/\s/.test(name)) return fail("اكتب اسمك بالكامل (الاسم الأول والأخير).");
   if (digits.length < 9 || digits.length > 15) return fail(ERRORS.bad_phone);
   const adminEl = $("#fAdmin"), override = adminEl ? adminEl.value.trim() : "";
+  const entry = normDigits($("#fEntry").value).trim();
+  if (!DEMO && !entry) return fail("اكتب باسورد الاختبار.");
   S.busy = true; S.err = ""; const keep = { name, phone };
   $("#startBtn").disabled = true; $("#startBtn").textContent = "بيجهّز الاختبار…"; $("#formErr").textContent = "";
   try{
-    const r = DEMO ? { attemptId: "demo" + Date.now().toString(36), startedAt: Date.now(), now: Date.now(), mins: BANK.mins } : await api({ action:"start", test: BANK.id, name, phone, deviceId: deviceId(), override: override || undefined });
+    const r = DEMO ? { attemptId: "demo" + Date.now().toString(36), startedAt: Date.now(), now: Date.now(), mins: BANK.mins } : await api({ action:"start", test: BANK.id, name, phone, deviceId: deviceId(), entry, override: override || undefined });
     S.draft = { v:2, attemptId:r.attemptId, name, phone, startedAt:r.startedAt, offset:r.now - Date.now(), mins:r.mins || BANK.mins, answers: r.answers || {}, tabSwitches:0, qset: r.qset || (DEMO ? demoPick() : null) };
     if (W) S.draft.texts = { BR: myBrief().id };
     store.set(DRAFT_KEY, S.draft); store.del(LOCK_KEY); S.lock = 0; S.needAdmin = false;
@@ -115,7 +121,7 @@ async function onStart(e){
     if (err.message === "device_locked" && err.data && err.data.until){ S.lock = Date.now() + (err.data.until - err.data.now); store.set(LOCK_KEY, S.lock); }
     if (err.message === "already_done" || err.message === "bad_override") S.needAdmin = true;
     render();
-    $("#fName").value = keep.name; $("#fPhone").value = keep.phone;
+    $("#fName").value = keep.name; $("#fPhone").value = keep.phone; if (!/entry/.test(err.message)) $("#fEntry").value = entry;
     fail(ERRORS[err.message] || ERRORS.network);
   }
 }
