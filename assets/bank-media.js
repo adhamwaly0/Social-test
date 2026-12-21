@@ -4,7 +4,7 @@ window.BANKS.media = {
  "id": "media",
  "name": "Media Buying",
  "tag": "MEDIA BUYING",
- "mins": 35,
+ "mins": 30,
  "note": "العملة SAR. مسموح بالآلة الحاسبة، ممنوع AI.",
  "singles": [
   {

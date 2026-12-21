@@ -4,7 +4,7 @@ window.BANKS.social = {
  "id": "social",
  "name": "Social Media",
  "tag": "SOCIAL MEDIA",
- "mins": 35,
+ "mins": 30,
  "note": "العملة SAR. مسموح بالآلة الحاسبة، ممنوع AI.",
  "singles": [
   {

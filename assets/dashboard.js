@@ -41,6 +41,8 @@ const rowsAll = () => D.data.rows[D.test] || [];
 const done = () => rowsAll().filter(r => r.status === "submitted" && r.result);
 const live = () => rowsAll().filter(r => r.status === "in_progress");
 const qList = t => { const b = window.BANKS[t]; return [...b.singles.map(q => ({ ...q, caseId:null })), ...b.cases.flatMap(c => c.qs.map(q => ({ ...q, caseId:c.id })))]; };
+const seen = (r, id) => !r.qset || r.qset.indexOf(id) >= 0;
+const qListOf = (t, r) => qList(t).filter(q => seen(r, q.id));
 const caseOf = (t, id) => window.BANKS[t].cases.find(c => c.id === id);
 const diffsOf = () => ["J","M","S"].filter(k => Object.values(T().q).some(q => q.diff === k));
 const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
@@ -119,7 +121,7 @@ function renderOverview(){
   const avgScore = avg(d.map(r => r.result.score)), avgDur = avg(d.map(r => r.result.durationSec));
   const today = d.filter(r => new Date(r.submittedAt).toDateString() === new Date().toDateString()).length;
   // per question correct rate
-  const qs = qList(D.test).map(q => { const ans = d.filter(r => r.answers[q.id]); const right = d.filter(r => r.answers[q.id] === t.q[q.id].a).length; return { q, rate: d.length ? right / d.length * 100 : 0, skipped: d.length - ans.length }; });
+  const qs = qList(D.test).map(q => { const got = d.filter(r => seen(r, q.id)); const ans = got.filter(r => r.answers[q.id]); const right = got.filter(r => r.answers[q.id] === t.q[q.id].a).length; return { q, n: got.length, rate: got.length ? right / got.length * 100 : 0, skipped: got.length - ans.length }; }).filter(x => x.n);
   const hardest = qs.slice().sort((a, b) => a.rate - b.rate);
   const bins = Array(10).fill(0); d.forEach(r => bins[Math.min(9, Math.floor(r.result.score / 10))]++);
   const maxBin = Math.max(1, ...bins);
@@ -128,7 +130,7 @@ function renderOverview(){
     <section class="kpis">
       <div class="tile hero"><span class="small">اتقدّموا</span><b>${d.length}</b><span class="small">${today} النهارده</span></div>
       <div class="tile"><span class="small muted">شغالين دلوقتي</span><b>${lv.length}</b><span class="sub">بيحلّوا في اللحظة دي</span></div>
-      <div class="tile"><span class="small muted">متوسط النتيجة</span><b>${d.length ? pct(avgScore) : "—"}</b><span class="sub">من ${qList(D.test).length} سؤال</span></div>
+      <div class="tile"><span class="small muted">متوسط النتيجة</span><b>${d.length ? pct(avgScore) : "—"}</b><span class="sub">من ${(t.pick && t.pick.total) || qList(D.test).length} سؤال (بنك ${qList(D.test).length})</span></div>
       <div class="tile"><span class="small muted">متوسط الوقت</span><b><bdi dir="ltr">${d.length ? fmtTime(avgDur) : "—"}</bdi></b><span class="sub">من ${t.mins} دقيقة</span></div>
       <div class="tile"><span class="small muted">محتاجين انتباه</span><b>${flagged}</b><span class="sub">خروج كتير، تأخير، أو سرعة غريبة</span></div>
     </section>
@@ -182,9 +184,9 @@ function renderTable(){
 function renderDetail(){
   const t = T(), r = rowsAll().find(x => x.id === D.sel);
   if (!r) return `<button class="backbtn" id="backBtn">→ كل المرشحين</button><div class="card"><p class="muted" style="margin:0">المرشح ده اتمسح.</p></div>`;
-  const res = r.result, isLive = r.status === "in_progress", ls = liveScore(r), total = qList(D.test).length;
+  const res = r.result, isLive = r.status === "in_progress", ls = liveScore(r), total = qListOf(D.test, r).length;
   const flags = flagsOf(r), rules = t.rules || {};
-  const qs = qList(D.test);
+  const qs = qListOf(D.test, r);
   const shown = qs.filter(q => D.ansFilter === "all" || (D.ansFilter === "wrong" ? r.answers[q.id] !== t.q[q.id].a : !r.answers[q.id]));
   let lastCase = null;
   const wa = String(r.phone).replace(/\D/g, "").replace(/^0+/, "");

@@ -2,7 +2,11 @@
 /* Massar placement test — candidate app. The page sets window.TEST_ID ("media" | "social"). */
 const BANK = window.BANKS[window.TEST_ID];
 const DRAFT_KEY = `massar-${BANK.id}-draft-v2`;
-const TOTAL_Q = BANK.singles.length + BANK.cases.reduce((n, c) => n + c.qs.length, 0);
+/* الأسئلة اللي طلعت للمرشح ده (السيرفر بيختار 25 من البنك لكل واحد) */
+const inSet = q => !S.draft || !S.draft.qset || S.draft.qset.indexOf(q.id) >= 0;
+const mySingles = () => BANK.singles.filter(inSet);
+const myCases = () => BANK.cases.map(c => ({ ...c, qs: c.qs.filter(inSet) })).filter(c => c.qs.length);
+const totalQ = () => mySingles().length + myCases().reduce((n, c) => n + c.qs.length, 0);
 const DEMO = !API_URL;
 const LOCK_KEY = `massar-${BANK.id}-lock`;
 const LOCK_MIN = 60;
@@ -32,11 +36,16 @@ function tickLock(){
 /* order: single questions and the two cases mixed per candidate; options shuffled per candidate */
 function blocksFor(seed){
   const rnd = seeded(seed);
-  const blocks = shuffled([...BANK.singles.map(q => ({ type:"q", q })), ...BANK.cases.map(c => ({ type:"case", c }))], rnd);
+  const blocks = shuffled([...mySingles().map(q => ({ type:"q", q })), ...myCases().map(c => ({ type:"case", c }))], rnd);
   if (blocks[0].type === "case"){ const k = blocks.findIndex(b => b.type === "q"); [blocks[0], blocks[k]] = [blocks[k], blocks[0]]; }
   return blocks;
 }
-function allQs(){ return [...BANK.singles, ...BANK.cases.flatMap(c => c.qs)]; }
+function allQs(){ return [...mySingles(), ...myCases().flatMap(c => c.qs)]; }
+function demoPick(){
+  const cases = shuffled(BANK.cases.slice(), Math.random).slice(0, BANK.cases.length > 2 ? 3 : 2);
+  const ids = cases.flatMap(c => c.qs.map(q => q.id));
+  return ids.concat(shuffled(BANK.singles.map(q => q.id), Math.random).slice(0, 25 - ids.length));
+}
 function optOrder(q){ return shuffled([0,1,2,3], seeded(q.id + ":" + S.draft.attemptId)); }
 function answeredCount(){ return Object.keys(S.draft.answers || {}).length; }
 
@@ -93,7 +102,7 @@ async function onStart(e){
   $("#startBtn").disabled = true; $("#startBtn").textContent = "بيجهّز الاختبار…"; $("#formErr").textContent = "";
   try{
     const r = DEMO ? { attemptId: "demo" + Date.now().toString(36), startedAt: Date.now(), now: Date.now(), mins: BANK.mins } : await api({ action:"start", test: BANK.id, name, phone, deviceId: deviceId(), override: override || undefined });
-    S.draft = { v:2, attemptId:r.attemptId, name, phone, startedAt:r.startedAt, offset:r.now - Date.now(), mins:r.mins || BANK.mins, answers: r.answers || {}, tabSwitches:0 };
+    S.draft = { v:2, attemptId:r.attemptId, name, phone, startedAt:r.startedAt, offset:r.now - Date.now(), mins:r.mins || BANK.mins, answers: r.answers || {}, tabSwitches:0, qset: r.qset || (DEMO ? demoPick() : null) };
     store.set(DRAFT_KEY, S.draft); store.del(LOCK_KEY); S.lock = 0; S.needAdmin = false;
     S.busy = false; S.view = "test"; render();
   }catch(err){
@@ -151,10 +160,10 @@ async function sync(keepalive, beat){
   catch(e){ dirty = true; return; }
 }
 function updateProgress(){
-  const a = answeredCount(), pct = Math.round(a / TOTAL_Q * 100);
+  const a = answeredCount(), pct = Math.round(a / totalQ() * 100);
   const bar = $("#progBar"); if (bar) bar.style.width = pct + "%";
-  const t = $("#progTxt"); if (t) t.textContent = `${a} / ${TOTAL_Q}`;
-  const f = $("#footTxt"); if (f) f.textContent = a === TOTAL_Q ? "جاوبت على كل الأسئلة" : `فاضل ${TOTAL_Q - a} سؤال`;
+  const t = $("#progTxt"); if (t) t.textContent = `${a} / ${totalQ()}`;
+  const f = $("#footTxt"); if (f) f.textContent = a === totalQ() ? "جاوبت على كل الأسئلة" : `فاضل ${totalQ() - a} سؤال`;
 }
 function tick(){
   if (S.view !== "test"){ clearInterval(timerId); return; }
@@ -163,7 +172,7 @@ function tick(){
   if (r <= 0){ clearInterval(timerId); finalize(true); }
 }
 function askSubmit(){
-  const left = TOTAL_Q - answeredCount();
+  const left = totalQ() - answeredCount();
   $("#modal").innerHTML = `<div class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="card modal">
     <h2 id="mt">تسليم الاختبار؟</h2>
     <p class="muted" style="margin:0">${left ? `لسه فيه <b>${left}</b> سؤال من غير إجابة.` : "جاوبت على كل الأسئلة."} بعد التسليم مش هتقدر تعدّل.</p>
