@@ -3,6 +3,9 @@
 const TOKEN_KEY = "massar-dash-token";
 const POLL_MS = 15000;
 const LEVEL_ORDER = ["senior","mid","junior","none"];
+const LEVEL_LEGEND = "على النسبة من كل الأسئلة (اللي ماتجاوبش = غلط): أقل من 50% أقل من Junior · 50–79% Junior · 80–89% Mid · 90–100% Senior";
+const levelOfScore = s => s >= 90 ? "senior" : s >= 80 ? "mid" : s >= 50 ? "junior" : "none";
+const COMBOS = { "combo:media": { name:"Media Buying — مجمّع", basic:"media", adv:"mediapro" }, "combo:social": { name:"Social Media — مجمّع", basic:"social", adv:"socialpro" } };
 const LEVEL_NAME = { senior:"Senior", mid:"Mid Level", junior:"Junior", none:"أقل من Junior" };
 const DIFF_NAME = { J:"أسئلة مستوى Junior", M:"أسئلة مستوى Mid", S:"أسئلة مستوى Senior" };
 let D = { token: store.get(TOKEN_KEY), data:null, test: store.get("massar-dash-test") || "media", sel:null, q:"", level:"all", sort:"date", ansFilter:"all", showAllQ:false, lastFetch:0, err:"", loading:false, known:null };
@@ -49,8 +52,9 @@ const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
 const pct = x => `${Math.round(x)}%`;
 function liveScore(r){
   const q = T().q; let c = 0, n = 0;
-  Object.entries(r.answers || {}).forEach(([id, v]) => { if (q[id]){ n++; if (q[id].a === v) c++; } });
-  return { c, n };
+  Object.entries(r.answers || {}).forEach(([id, v]) => { if (q[id] && seen(r, id) && q[id].a === v) c++; });
+  n = qListOf(D.test, r).length;
+  return { c, n, pct: n ? c / n * 100 : 0 };
 }
 function flagsOf(r){
   const f = [];
@@ -91,14 +95,15 @@ function render(){
   if (!D.data){ $("#app").innerHTML = `<div class="wrap"><div class="card"><p class="muted" style="margin:0">${esc(D.err || "بيحمّل البيانات…")}</p></div></div>`; return; }
   const y = window.scrollY, focused = document.activeElement && document.activeElement.id, selStart = focused === "search" ? document.activeElement.selectionStart : null;
   const tests = Object.keys(D.data.tests);
-  if (!D.data.tests[D.test]) D.test = tests[0];
+  if (!D.data.tests[D.test] && !COMBOS[D.test]) D.test = tests[0];
+  if (COMBOS[D.test]) D.sel = null;
   $("#app").innerHTML = `<div class="wrap wide">
     <header class="dash-head">
       <div style="display:flex;flex-direction:column;gap:6px"><img class="brandlogo" src="assets/logo.png" alt="Massar Group" width="180" height="47"><span class="sec-tag">لوحة المتابعة</span><h1>نتائج اختبارات تحديد المستوى</h1></div>
       <div class="row"><span class="live" id="liveInd"></span><button id="refreshBtn">تحديث</button><button id="csvBtn">تصدير CSV</button><button id="logoutBtn">خروج</button></div>
     </header>
-    <nav class="tabs" role="tablist">${tests.map(t => { const rs = D.data.rows[t] || []; const lv = rs.filter(r => r.status === "in_progress").length; return `<button role="tab" data-t="${t}" class="${t === D.test ? "on" : ""}" aria-selected="${t === D.test}">${esc(D.data.tests[t].name)}<span class="cnt">${rs.filter(r => r.status === "submitted").length}</span>${lv ? `<span class="cnt live-c" dir="rtl">● ${lv} شغال</span>` : ""}</button>`; }).join("")}</nav>
-    ${D.sel ? renderDetail() : renderOverview()}
+    <nav class="tabs" role="tablist">${tests.map(t => { const rs = D.data.rows[t] || []; const lv = rs.filter(r => r.status === "in_progress").length; return `<button role="tab" data-t="${t}" class="${t === D.test ? "on" : ""}" aria-selected="${t === D.test}">${esc(D.data.tests[t].name)}<span class="cnt">${rs.filter(r => r.status === "submitted").length}</span>${lv ? `<span class="cnt live-c" dir="rtl">● ${lv} شغال</span>` : ""}</button>`; }).join("")}${Object.entries(COMBOS).map(([k, c]) => `<button role="tab" data-t="${k}" class="combo ${k === D.test ? "on" : ""}" aria-selected="${k === D.test}">${esc(c.name)}<span class="cnt">${comboRows(k).filter(x => x.b && x.a).length}</span></button>`).join("")}</nav>
+    ${COMBOS[D.test] ? renderCombo() : D.sel ? renderDetail() : renderOverview()}
   </div><div id="toasts"></div>`;
   bind();
   paintLive();
@@ -137,7 +142,7 @@ function renderOverview(){
     ${lv.length ? `<section class="card livecard"><h3>شغالين دلوقتي</h3>${lv.map(r => `<div class="liverow"><a href="#" data-open="${esc(r.id)}">${esc(r.name)}</a><span class="sbar"><span class="track"><i style="width:${r.answered / qList(D.test).length * 100}%"></i></span><b>${r.answered}/${qList(D.test).length}</b></span><span class="small muted" data-left="${t.mins * 60 - (D.data.now - r.startedAt) / 1000}" data-at="${D.lastFetch}"></span></div>`).join("")}</section>` : ""}
     ${!d.length ? `<section class="card"><p class="empty">لسه محدش سلّم في الاختبار ده. أول ما حد يسلّم هيظهر هنا خلال ثواني.</p></section>` : `
     <section class="grid3">
-      <div class="card"><h3>توزيع المستويات</h3><div class="hbars">${LEVEL_ORDER.map(k => hbar(LEVEL_NAME[k], d.length ? lvCount[k] / d.length * 100 : 0, { text: `${lvCount[k]}`, title: `${LEVEL_NAME[k]}: ${lvCount[k]} مرشح` })).join("")}</div></div>
+      <div class="card"><h3>توزيع المستويات</h3><p class="small muted" style="margin:0 0 8px">${LEVEL_LEGEND}</p><div class="hbars">${LEVEL_ORDER.map(k => hbar(LEVEL_NAME[k], d.length ? lvCount[k] / d.length * 100 : 0, { text: `${lvCount[k]}`, title: `${LEVEL_NAME[k]}: ${lvCount[k]} مرشح` })).join("")}</div></div>
       <div class="card"><h3>متوسط كل محور</h3><div class="hbars">${Object.entries(cats).map(([k, name]) => hbar(name, avg(d.map(r => r.result.cat[k] || 0)))).join("")}</div></div>
       <div class="card"><h3>متوسط حسب صعوبة السؤال</h3><div class="hbars">${diffsOf().map(k => hbar(DIFF_NAME[k], avg(d.map(r => r.result.diff[k] || 0)))).join("")}</div><span class="small muted">الأسئلة متلخبطة للمرشح، والتصنيف ده بيظهر هنا بس.</span></div>
     </section>
@@ -198,14 +203,14 @@ function renderDetail(){
     </div>
     <div class="tiles">
       <div class="tile hero"><span class="small">${isLive ? "الحالة" : "المستوى"}</span><b class="placement">${isLive ? "شغال" : esc(LEVEL_NAME[res.level])}</b><span class="small">${isLive ? `جاوب ${r.answered} من ${total}` : "اتحدد تلقائيًا"}</span></div>
-      <div class="tile"><span class="small muted">${isLive ? "صح لحد دلوقتي" : "النتيجة"}</span><b>${isLive ? `${ls.c}/${ls.n}` : pct(res.score)}</b><span class="small muted">${isLive ? "مبدئي" : `${res.correct} صح من ${res.total}`}</span></div>
+      <div class="tile"><span class="small muted">${isLive ? "صح لحد دلوقتي" : "النتيجة"}</span><b>${isLive ? pct(ls.pct) : pct(res.score)}</b><span class="small muted">${isLive ? `${ls.c} صح من ${ls.n} لحد دلوقتي` : `${res.correct} صح من ${res.total}`}</span></div>
       <div class="tile"><span class="small muted">${isLive ? "الوقت الفاضل" : "الوقت"}</span><b><bdi dir="ltr" ${isLive ? `data-left="${t.mins * 60 - (D.data.now - r.startedAt) / 1000}" data-at="${D.lastFetch}"` : ""}>${isLive ? "" : fmtTime(res.durationSec)}</bdi></b><span class="small muted">من ${t.mins} دقيقة${r.left && !isLive ? " · اتسلّم لأنه خرج من الصفحة" : r.auto && !isLive ? " · اتسلّم تلقائيًا" : ""}</span></div>
       <div class="tile"><span class="small muted">خروج من الصفحة</span><b>${r.tabs}</b><span class="small muted">${r.tabs > 3 ? "كتير، اسأله عنه" : "طبيعي"}</span></div>
     </div>
     ${flags.length ? `<div class="note warn">${flags.map(esc).join(" · ")}</div>` : ""}
     ${res ? `<div class="grid2b">
       <div><h3 style="margin-bottom:10px">حسب المحور</h3><div class="hbars">${Object.entries(t.cats).map(([k, n]) => hbar(n, res.cat[k] || 0)).join("")}</div></div>
-      <div><h3 style="margin-bottom:10px">حسب صعوبة السؤال</h3><div class="hbars">${diffsOf().map(k => { const lvKey = { J:"junior", M:"mid", S:"senior" }[k]; return hbar(DIFF_NAME[k], res.diff[k] || 0, { mark: rules[lvKey] ? rules[lvKey][k] : null }); }).join("")}</div><span class="small muted">الخط على كل شريط = الحد المطلوب للمستوى ده.</span></div>
+      <div><h3 style="margin-bottom:10px">حسب صعوبة السؤال</h3><div class="hbars">${diffsOf().map(k => { const lvKey = { J:"junior", M:"mid", S:"senior" }[k]; return hbar(DIFF_NAME[k], res.diff[k] || 0, { mark: rules[lvKey] ? rules[lvKey][k] : null }); }).join("")}</div></div>
     </div>` : ""}
     <div class="row"><button id="copySum">انسخ الملخص</button><button id="delBtn">حذف المرشح</button><span id="detMsg" class="small muted"></span></div>
   </section>
@@ -239,8 +244,9 @@ function summaryText(r){
 function bind(){
   $("#refreshBtn").onclick = () => load(true);
   $("#logoutBtn").onclick = () => { store.del(TOKEN_KEY); D.token = null; D.data = null; D.sel = null; stopPolling(); renderLogin(); };
-  $("#csvBtn").onclick = exportCsv;
+  $("#csvBtn").onclick = () => COMBOS[D.test] ? exportComboCsv() : exportCsv();
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { D.test = b.dataset.t; store.set("massar-dash-test", D.test); D.sel = null; D.level = "all"; render(); });
+  document.querySelectorAll("[data-goto]").forEach(el => el.addEventListener("click", e => { e.preventDefault(); const [t, id] = el.dataset.goto.split("|"); D.test = t; D.sel = id; D.ansFilter = "all"; render(); window.scrollTo(0, 0); }));
   document.querySelectorAll("[data-open]").forEach(el => {
     const open = e => { e.preventDefault(); D.sel = el.dataset.open; D.ansFilter = "all"; render(); window.scrollTo(0, 0); };
     el.addEventListener("click", open);
@@ -248,6 +254,7 @@ function bind(){
   });
   const back = $("#backBtn"); if (back) back.onclick = () => { D.sel = null; render(); };
   const s = $("#search"); if (s) s.addEventListener("input", () => { D.q = s.value; render(); });
+  const ob = $("#onlyBoth"); if (ob) ob.onchange = () => { D.comboOnlyBoth = ob.checked; render(); };
   const so = $("#sortSel"); if (so) so.onchange = () => { D.sort = so.value; render(); };
   document.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { D.level = b.dataset.lv; render(); });
   document.querySelectorAll("[data-af]").forEach(b => b.onclick = () => { D.ansFilter = b.dataset.af; render(); });
@@ -290,4 +297,51 @@ function writtenOf(r){
     ${any ? W.tasks.map(x => { const v = String(t[x.id] || "").trim(); const words = v ? v.split(/\s+/).length : 0; return `<div style="display:flex;flex-direction:column;gap:6px"><b class="small">${rich(x.q.split(":")[0])} <span class="muted">· ${words} كلمة</span></b><div class="note" style="white-space:pre-wrap;margin:0">${v ? esc(v) : "<span class='muted'>ماكتبش حاجة</span>"}</div></div>`; }).join("") : `<p class="muted" style="margin:0">${r.status === "in_progress" ? "لسه ماكتبش." : "ماكتبش أي بوست."}</p>`}
     <p class="small muted" style="margin:0">قيّم كل بوست من 5: الـ Hook، وضوح الفايدة، تفصيلة مقنعة، الـ CTA، ومناسبة النبرة والمنصة للجمهور. الجزء ده مش داخل في النسبة اللي فوق.</p>
   </section>`;
+}
+
+/* ---------------- تاب مجمّع: الأساسي + المتقدم لنفس المرشح (بالرقم) ---------------- */
+function comboRows(k){
+  const c = COMBOS[k], key = p => String(p || "").replace(/\D/g, "").slice(-9), map = {};
+  [["b", c.basic], ["a", c.adv]].forEach(([slot, t]) => (D.data.rows[t] || []).filter(r => r.status === "submitted" && r.result).forEach(r => {
+    const m = map[key(r.phone)] = map[key(r.phone)] || { name:r.name, phone:r.phone };
+    if (!m[slot] || r.submittedAt > m[slot].submittedAt) m[slot] = { ...r, test:t };
+    if (slot === "a" || !m.name) m.name = r.name;
+  }));
+  return Object.values(map).map(m => {
+    const sc = [m.b, m.a].filter(Boolean).map(x => x.result.score);
+    m.avg = sc.reduce((s, x) => s + x, 0) / sc.length; m.level = levelOfScore(m.avg); m.both = !!(m.b && m.a);
+    return m;
+  });
+}
+function renderCombo(){
+  const c = COMBOS[D.test];
+  let rs = comboRows(D.test);
+  const q = D.q.trim().toLowerCase();
+  if (q) rs = rs.filter(r => (r.name || "").toLowerCase().includes(q) || String(r.phone).includes(normDigits(q)));
+  if (D.comboOnlyBoth) rs = rs.filter(r => r.both);
+  rs.sort((x, y) => (y.both - x.both) || (y.avg - x.avg));
+  const both = rs.filter(r => r.both), lvCount = {}; LEVEL_ORDER.forEach(k => lvCount[k] = both.filter(r => r.level === k).length);
+  const cell = x => x ? `<a href="#" data-goto="${x.test}|${esc(x.id)}"><b>${pct(x.result.score)}</b></a> <span class="pill lv-${x.result.level}">${esc(LEVEL_NAME[x.result.level])}</span>` : `<span class="muted">ماعملوش</span>`;
+  return `
+  <section class="kpis">
+    <div class="tile hero"><span class="small">عملوا الاتنين</span><b>${both.length}</b><span class="small">من ${rs.length} مرشح</span></div>
+    <div class="tile"><span class="small muted">متوسط الأساسي</span><b>${both.length ? pct(avg(both.map(r => r.b.result.score))) : "—"}</b><span class="sub">للي عملوا الاتنين</span></div>
+    <div class="tile"><span class="small muted">متوسط المتقدم</span><b>${both.length ? pct(avg(both.map(r => r.a.result.score))) : "—"}</b><span class="sub">للي عملوا الاتنين</span></div>
+    <div class="tile"><span class="small muted">متوسط المجمّع</span><b>${both.length ? pct(avg(both.map(r => r.avg))) : "—"}</b><span class="sub">(الأساسي + المتقدم) ÷ 2</span></div>
+  </section>
+  <section class="card"><h3>المستوى المجمّع (للي عملوا الاتنين)</h3><p class="small muted" style="margin:0 0 8px">${LEVEL_LEGEND}</p><div class="hbars">${LEVEL_ORDER.map(k => hbar(LEVEL_NAME[k], both.length ? lvCount[k] / both.length * 100 : 0, { text:`${lvCount[k]}` })).join("")}</div></section>
+  <section class="card">
+    <div class="toolbar"><input type="search" id="search" placeholder="دوّر بالاسم أو الرقم" value="${esc(D.q)}" aria-label="بحث">
+      <label class="small row" style="gap:6px"><input type="checkbox" id="onlyBoth" ${D.comboOnlyBoth ? "checked" : ""}> اللي عملوا الاتنين بس</label></div>
+    <div class="ctable"><table><thead><tr><th>المرشح</th><th>${esc(D.data.tests[c.basic].name)}</th><th>${esc(D.data.tests[c.adv].name)}</th><th>المتوسط</th><th>المستوى المجمّع</th></tr></thead><tbody>
+      ${rs.length ? rs.map(r => `<tr><td><b>${esc(r.name)}</b><br><span class="small muted"><bdi dir="ltr">${esc(r.phone)}</bdi></span></td><td>${cell(r.b)}</td><td>${cell(r.a)}</td><td><b>${pct(r.avg)}</b>${r.both ? "" : `<br><span class="small muted">اختبار واحد بس</span>`}</td><td><span class="pill lv-${r.level}">${esc(LEVEL_NAME[r.level])}</span></td></tr>`).join("") : `<tr><td colspan="5" class="empty">لسه مفيش نتايج.</td></tr>`}
+    </tbody></table></div>
+    <p class="small muted" style="margin:8px 0 0">المرشح بيتعرف بالرقم. المتوسط = (نسبة الأساسي + نسبة المتقدم) ÷ 2، ولو عمل اختبار واحد بس بيظهر بنسبته لوحده. دوس على أي نسبة تفتح تفاصيله.</p>
+  </section>`;
+}
+function exportComboCsv(){
+  const c = COMBOS[D.test], rs = comboRows(D.test);
+  const lines = [["Name","Phone","Basic %","Basic level","Advanced %","Advanced level","Average %","Combined level","Both tests"]].concat(rs.map(r => [r.name, r.phone, r.b ? r.b.result.score : "", r.b ? LEVEL_NAME[r.b.result.level] : "", r.a ? r.a.result.score : "", r.a ? LEVEL_NAME[r.a.result.level] : "", Math.round(r.avg * 10) / 10, LEVEL_NAME[r.level], r.both ? "Yes" : "No"]));
+  const csv = "\ufeff" + lines.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv;charset=utf-8" })); a.download = `massar-${D.test.replace(":", "-")}-combined.csv`; a.click();
 }
